@@ -465,6 +465,22 @@ body {
     display: none;
   }
 }
+/* Кнопка печатного предпросмотра занимает место в той же строке, поэтому её подпись и число
+   страниц прячутся раньше, а при малой ширине раньше прячется и подпись «Превью» */
+@container (max-width: 380px) {
+  #pP .pv-pop-btn [data-i18n='printPreview'],
+  #pP .pv-print-pages {
+    display: none;
+  }
+  #pP #pvPrintBtn {
+    padding: 0 var(--s8);
+  }
+}
+@container (max-width: 250px) {
+  #pP .pl > [data-i18n='previewLabel'] {
+    display: none;
+  }
+}
 
 /* Узкий редактор: индикатор страницы всегда виден. Подпись «Редактор» сначала сокращается
    многоточием, затем прячется; при совсем малой ширине прячется и значок индикатора */
@@ -486,11 +502,6 @@ body {
 }
 @container (max-width: 300px) {
   #eP .pl > [data-i18n='editorLabel'] {
-    display: none;
-  }
-}
-@container (max-width: 220px) {
-  #eP .pg-ind svg {
     display: none;
   }
 }
@@ -566,6 +577,82 @@ body {
 }
 .pv-pop-btn:active {
   transform: scale(0.95);
+}
+/* Кнопка печатного предпросмотра во включённом состоянии */
+.pv-pop-btn.on {
+  border-color: var(--gb);
+  color: var(--gb);
+  background: var(--gbt);
+}
+/* Число страниц рядом с заголовком панели (только в печатном предпросмотре) */
+.pv-print-pages {
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--sub);
+}
+
+/* Обычное превью на время печатного не убирается из раскладки, а только скрывается: при
+   display:none Mermaid не может измерить подписи и рисует сломанные диаграммы */
+#pP {
+  position: relative;
+}
+#pv.pv-behind-print {
+  position: absolute;
+  top: 34px; /* высота заголовка панели (.pl) */
+  right: 0;
+  bottom: 0;
+  left: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+/* Печатный предпросмотр: листы A4 в iframe (тот же вид, что и экспортируемый PDF) */
+#pvPrint {
+  flex: 1;
+  position: relative;
+  overflow: hidden;
+  background: #e8eaed;
+}
+#pvPrint.busy::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: linear-gradient(90deg, var(--gb), var(--gr), var(--gy), var(--gg));
+  background-size: 200% 100%;
+  animation: pvPrintBusy 1.2s linear infinite;
+  z-index: 2;
+}
+@keyframes pvPrintBusy {
+  from {
+    background-position: 0 0;
+  }
+  to {
+    background-position: -200% 0;
+  }
+}
+.pv-print-msg {
+  position: absolute;
+  inset: 0;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: var(--s34);
+  text-align: center;
+  font-size: 13px;
+  color: #5f6368;
+}
+.pv-print-msg.show {
+  display: flex;
+}
+/* На телефоне панель растёт по содержимому — у iframe своей высоты нет */
+@media (max-width: 480px) {
+  #pvPrint {
+    min-height: 75vh;
+  }
 }
 
 /* Разделитель для изменения ширины панелей (resizer): сплошная серая полоса во всю высоту,
@@ -1227,7 +1314,7 @@ body {
 }
 /* Блочная формула: светлая карточка, синяя черта слева нарисована тенью — не ломает скругление углов */
 .md .katex-display > .katex {
-  background: linear-gradient(135deg, var(--gbt) 0%, #f7faff 61.8%, #fff 100%);
+  background: var(--gbt);
   border: 1px solid #d2e3fc;
   border-radius: var(--r13);
   padding: var(--s21) var(--s34);
@@ -1294,9 +1381,8 @@ body {
   color: var(--mut);
 }
 
-/* Карточка диаграммы (Mermaid и TikZ) */
-.md .mermaid-wrap,
-.md .tikz-wrap {
+/* Карточка диаграммы Mermaid */
+.md .mermaid-wrap {
   position: relative;
   background:
     radial-gradient(circle, #e3e8ef 1px, transparent 1.5px) 0 0 / 21px 21px,
@@ -1311,8 +1397,7 @@ body {
   box-shadow: var(--e1);
 }
 /* Полоса сверху: четыре цвета в пропорциях √5 */
-.md .mermaid-wrap::before,
-.md .tikz-wrap::before {
+.md .mermaid-wrap::before {
   content: '';
   position: absolute;
   top: 0;
@@ -1328,8 +1413,7 @@ body {
   );
 }
 /* Значок типа диаграммы в левом верхнем углу (как значок языка у блока кода) */
-.md .mermaid-wrap::after,
-.md .tikz-wrap::after {
+.md .mermaid-wrap::after {
   content: 'Mermaid';
   position: absolute;
   top: var(--s8);
@@ -1348,14 +1432,8 @@ body {
   -webkit-user-select: none;
   user-select: none;
 }
-.md .tikz-wrap::after {
-  content: 'TikZ';
-  background: var(--ggt);
-  color: var(--gg);
-}
 /* В карточке — ошибка: рамку, сетку и значок прячем, остаётся только карточка ошибки */
-.md .mermaid-wrap:has(> .mermaid-error),
-.md .tikz-wrap:has(> .mermaid-error) {
+.md .mermaid-wrap:has(> .mermaid-error) {
   background: none;
   border: none;
   padding: 0;
@@ -1363,9 +1441,7 @@ body {
   overflow: visible;
 }
 .md .mermaid-wrap:has(> .mermaid-error)::before,
-.md .mermaid-wrap:has(> .mermaid-error)::after,
-.md .tikz-wrap:has(> .mermaid-error)::before,
-.md .tikz-wrap:has(> .mermaid-error)::after {
+.md .mermaid-wrap:has(> .mermaid-error)::after {
   display: none;
 }
 
@@ -1396,6 +1472,9 @@ body {
 }
 /* Рисунки TikZ (SVG от TikZJax) */
 .md .tikz-wrap {
+  text-align: center;
+  margin-bottom: var(--s21);
+  overflow-x: auto;
   min-height: 24px;
 }
 .md .tikz-wrap svg {
@@ -4018,8 +4097,6 @@ body.ai-dot-on .ai-dot {
   }
   .md .tikz-wrap {
     break-inside: avoid;
-    background: #fff !important;
-    box-shadow: none !important;
   }
   .md .mermaid-wrap {
     break-inside: avoid;
@@ -4028,8 +4105,7 @@ body.ai-dot-on .ai-dot {
     box-shadow: none !important;
   }
   /* На бумаге значок типа диаграммы не нужен */
-  .md .mermaid-wrap::after,
-  .md .tikz-wrap::after {
+  .md .mermaid-wrap::after {
     display: none;
   }
   .md blockquote {
@@ -4116,109 +4192,11 @@ body.ai-dot-on .ai-dot {
   background: #d93025;
 }
 
-/* ---------- Страницы (разметка страниц PDF в редакторе и превью) ----------
-   Рисуется поверх текста отдельными слоями: в #mo ничего не добавляется, поэтому
-   в скачиваемый HTML и превью в новом окне разметка не попадает. Цвет — жёлтый, как у числа страниц */
 .ep {
   position: relative;
 }
 #pv {
   position: relative;
-}
-.pg-layer {
-  display: none;
-  position: absolute;
-  pointer-events: none;
-  z-index: 1;
-}
-.pg-on .pg-layer {
-  display: block;
-}
-.pg-ed {
-  overflow: hidden;
-}
-.pg-layer-in {
-  position: absolute;
-  inset: 0 0 auto 0;
-  will-change: transform;
-}
-.pg-pv {
-  inset: 0 0 auto 0;
-  height: 0;
-}
-.pg-mark {
-  position: absolute;
-  left: 0;
-  right: 0;
-  height: 0;
-  border-top: 1.5px dashed rgba(249, 171, 0, 0.85);
-  transition: opacity 0.2s;
-}
-/* Пока раскладка пересчитывается после правки — разметка приглушена */
-.pg-stale .pg-mark {
-  opacity: 0.38;
-}
-.pg-pill {
-  position: absolute;
-  top: 0;
-  transform: translateY(-50%);
-  display: flex;
-  align-items: center;
-  height: 18px;
-  padding: 0 var(--s8);
-  border-radius: var(--r34);
-  background: var(--gyt);
-  border: 1px solid rgba(249, 171, 0, 0.5);
-  color: #9a6000;
-  font-family: var(--font);
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
-}
-/* Превью: граница листов — линия во всю ширину, «нижний край» предыдущего листа слегка затенён */
-.pg-pv .pg-mark {
-  left: var(--s13);
-  right: var(--s13);
-}
-.pg-pv .pg-mark::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: var(--s13);
-  background: linear-gradient(to top, rgba(32, 33, 36, 0.045), transparent);
-}
-.pg-pv .pg-pill {
-  right: 0;
-  height: 16px;
-  padding: 0 6px;
-  font-size: 9px;
-  box-shadow: 0 0 0 2px var(--bg);
-}
-/* Ручной разрыв: линию рисует сам блок \newpage, слой добавляет только номер страницы */
-.pg-pv .pg-mark.manual {
-  border-top-color: transparent;
-}
-.pg-pv .pg-mark.manual::before {
-  display: none;
-}
-/* Редактор: линия между строками, номер страницы — в правом поле */
-.pg-ed .pg-mark {
-  border-top-width: 1px;
-  border-top-color: rgba(249, 171, 0, 0.8);
-}
-.pg-ed .pg-pill {
-  right: 3px;
-  height: 15px;
-  min-width: 15px;
-  justify-content: center;
-  padding: 0 4px;
-  font-size: 9px;
-  letter-spacing: 0;
 }
 
 /* Блок \newpage в превью */
@@ -4251,52 +4229,7 @@ body.ai-dot-on .ai-dot {
   white-space: nowrap;
 }
 
-/* Текущая страница в заголовках панелей */
-.pg-ind {
-  display: flex;
-  align-items: center;
-  gap: var(--s5);
-  margin-left: auto;
-  height: 22px;
-  padding: 0 var(--s8);
-  border-radius: var(--r34);
-  background: var(--bg);
-  border: 1px solid var(--bord);
-  color: var(--mut);
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.02em;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-  flex-shrink: 0;
-  transition: opacity 0.2s;
-}
-.pg-ind[hidden] {
-  display: none;
-}
-.pg-ind svg {
-  width: 11px;
-  height: 11px;
-  color: #f9ab00;
-  flex-shrink: 0;
-}
-.pg-stale .pg-ind {
-  opacity: 0.55;
-}
-#pP .pl .pg-ind:not([hidden]) + .pv-pop-btn {
-  margin-left: 0 !important;
-}
-@container (max-width: 260px) {
-  #pP .pg-ind svg {
-    display: none;
-  }
-}
-
 @media print {
-  .pg-layer,
-  .pg-ind {
-    display: none !important;
-  }
   .md .zmd-pagebreak {
     break-after: page;
     height: 0;

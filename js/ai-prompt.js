@@ -69,7 +69,7 @@ Text with a note[^1].
 A YAML block at the very start (--- key: value ---) is shown as a one-row table of the keys and values; list items are joined with commas.
 
 ## Page break
-A line that contains only \newpage (or \pagebreak) starts a new page in PDF export and the page view.
+A line that contains only \newpage (or \pagebreak) starts a new page in PDF export and the print view.
 
 ## Code
 - Fenced code blocks with a language tag are highlighted by highlight.js: @@@python, @@@js, @@@bash, @@@latex …
@@ -112,8 +112,9 @@ Write each figure in its own @@@tikz block. Rules:
 - Do not write \documentclass, \begin{document} or \end{document}. The block contains an optional preamble followed by the environment.
 - Everything before the first \begin{…} is the preamble: \usetikzlibrary{…}, \usepackage{…}, \tikzset{…}, \pgfplotsset{…}, \definecolor / \colorlet, \newcommand, \tdplotsetmaincoords. Each block has its own preamble — repeat libraries and styles in every block that needs them.
 - If the block has no \begin{…} at all, its commands are wrapped in a tikzpicture automatically.
-- tikz, pgf and xcolor are always loaded. Only these extra packages exist: {{TIKZ_PKGS}}. Any other \usepackage (siunitx, circuitikz, tkz-euclide, pgfplotstable, tikz-feynman, chemfig, physics, fontspec, …) fails to compile — draw it with plain TikZ instead.
+- tikz, pgf and xcolor are always loaded. Only these extra packages exist: {{TIKZ_PKGS}}. Any other \usepackage (siunitx, tkz-euclide, pgfplotstable, tikz-feynman, chemfig, physics, …) fails to compile — draw it with plain TikZ instead.
 - Environments tikzcd, axis (and semilogxaxis, semilogyaxis, loglogaxis, polaraxis) and \tdplot… commands load tikz-cd, pgfplots and tikz-3dplot automatically.
+- Circuit diagrams can use the circuitikz environment (circuitikz is loaded automatically). Its siunitx option is not available.
 - \usetikzlibrary may only name these libraries: {{TIKZ_LIBS}}. Anything else fails. Libraries removed or renamed in recent PGF versions must be replaced by these names (e.g. use arrows.meta, not arrows.spaced; use decorations.pathmorphing, not snakes).
 - pgfplots is version 1.18.1: use \pgfplotsset{compat=1.18} at most. No \usepgfplotslibrary (fillbetween, groupplots, polar, statistics, colorbrewer … are not available), no \addplot table from files, no gnuplot (\addplot gnuplot), no Lua (contour lua). Keep samples modest (≤ 100) — compilation runs in the browser.
 - No external files: no \includegraphics, \input, \pgfimage, \pgfplotstableread{file}.
@@ -134,7 +135,7 @@ function zmdAiSyntaxGuide(opts) {
   const pkgs =
     typeof TIKZ_SUPPORTED_PKGS !== 'undefined'
       ? [...TIKZ_SUPPORTED_PKGS].join(', ')
-      : 'amsbsy, amsfonts, amsgen, amsmath, amsopn, amssymb, amstext, array, etoolbox, hf-tikz, pgfplots, tikz-3dplot, tikz-cd, xparse';
+      : 'amsbsy, amsfonts, amsgen, amsmath, amsopn, amssymb, amstext, array, circuitikz, etoolbox, hf-tikz, pgfplots, tikz-3dplot, tikz-cd, xparse';
   const html = opts && opts.htmlRendering;
   return ZMD_AI_GUIDE_TEMPLATE.replace(/@@@/g, '```')
     .replace(/\\`/g, '`')

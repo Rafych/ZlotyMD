@@ -8,8 +8,7 @@ const cc = document.getElementById('cc'),
 
 // aiDot — показывать фиолетовую точку («шишку») на значке ИИ (по умолчанию скрыта)
 // autoSave — автосохранение при наборе (выключено — только кнопкой «Сохранить» и Ctrl+S)
-// pageView — разметка страниц PDF в редакторе и превью (в скачиваемый HTML и новое окно не попадает)
-const SETTINGS_DEFAULTS = { htmlRendering: false, aiDot: false, autoSave: true, pageView: true };
+const SETTINGS_DEFAULTS = { htmlRendering: false, aiDot: false, autoSave: true };
 let appSettings = { ...SETTINGS_DEFAULTS };
 
 // Несколько окон (см. раздел «Несколько окон»): документ в этом окне только для просмотра,
@@ -35,7 +34,13 @@ let currentLang = 'en';
 marked.setOptions({ gfm: true, breaks: true });
 // Экранирование HTML-тегов, чтобы пользовательский ввод не исполнялся как разметка
 function escapeHtmlTags(str) {
-  return str.replace(/<(\/?[a-zA-Z][^>]*)>/g, '&lt;$1&gt;');
+  return (
+    str
+      .replace(/<(\/?[a-zA-Z][^>]*)>/g, '&lt;$1&gt;')
+      // Тег без «>» или оказавшийся внутри другого: marked пропустил бы «<div …» как HTML-блок,
+      // и «>» из следующей разметки закрыл бы этот тег вместе с его атрибутами
+      .replace(/<(?=\/?[a-zA-Z][a-zA-Z0-9-]*(?:[\s/>]|$))/g, '&lt;')
+  );
 }
 // Favicon (assets/favicon.svg) для автономных HTML: встроен как data URI
 const FAVICON_SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect x="1" y="1" width="62" height="62" rx="14" fill="#FFFFFF" stroke="#E3E6EA" stroke-width="2"/><g transform="translate(12 12) scale(1.905)"><circle cx="4.5" cy="4.5" r="4.5" fill="#4285F4"/><circle cx="16.5" cy="4.5" r="4.5" fill="#EA4335"/><circle cx="4.5" cy="16.5" r="4.5" fill="#FBBC04"/><circle cx="16.5" cy="16.5" r="4.5" fill="#34A853"/></g></svg>';
@@ -196,10 +201,11 @@ function buildPreviewHTML(title, opts) {
     .diff-ctx::before{color:#5F6368;opacity:.6}
     /* Карточка диаграммы — как в превью редактора, но без значка типа и сетки точек (в файле они лишние).
        Полоса сверху — четыре цвета в пропорциях √5 */
-    .md .mermaid-wrap,.md .tikz-wrap{position:relative;background:var(--bg);border:1px solid var(--bord);border-radius:var(--r13);padding:var(--s34) var(--s21) var(--s21);margin-bottom:var(--s21);overflow-x:auto;overflow-y:hidden;text-align:center;box-shadow:var(--e1)}
-    .md .mermaid-wrap::before,.md .tikz-wrap::before{content:'';position:absolute;top:0;left:0;right:0;height:3px;background:linear-gradient(90deg,var(--gb) 0 44.72%,var(--gr) 44.72% 72.36%,var(--gy) 72.36% 89.44%,var(--gg) 89.44%)}
-    .md .mermaid-wrap:has(> .mermaid-error),.md .tikz-wrap:has(> .mermaid-error){background:none;border:none;padding:0;box-shadow:none;overflow:visible}
-    .md .mermaid-wrap:has(> .mermaid-error)::before,.md .tikz-wrap:has(> .mermaid-error)::before{display:none}
+    .md .mermaid-wrap{position:relative;background:var(--bg);border:1px solid var(--bord);border-radius:var(--r13);padding:var(--s34) var(--s21) var(--s21);margin-bottom:var(--s21);overflow-x:auto;overflow-y:hidden;text-align:center;box-shadow:var(--e1)}
+    .md .mermaid-wrap::before{content:'';position:absolute;top:0;left:0;right:0;height:3px;background:linear-gradient(90deg,var(--gb) 0 44.72%,var(--gr) 44.72% 72.36%,var(--gy) 72.36% 89.44%,var(--gg) 89.44%)}
+    .md .mermaid-wrap:has(> .mermaid-error){background:none;border:none;padding:0;box-shadow:none;overflow:visible}
+    .md .mermaid-wrap:has(> .mermaid-error)::before{display:none}
+    .md .tikz-wrap{text-align:center;margin-bottom:var(--s21);overflow-x:auto}
     .md .mermaid{display:block;min-width:80px;max-width:100%}
     .md .mermaid svg{display:block;max-width:100%;height:auto;overflow:hidden;margin:0 auto;font-family:var(--font) !important}
     .md .mermaid svg text,.md .mermaid svg .label{font-family:var(--font) !important}
@@ -242,7 +248,7 @@ function buildPreviewHTML(title, opts) {
     .md .katex-display{overflow-x:auto;overflow-y:hidden;padding:var(--s13) 0;margin:var(--s13) 0}
     .md .katex{font-size:1.08em}
     .md .katex-display>.katex{
-      background:linear-gradient(135deg,var(--gbt) 0%,#f7faff 61.8%,#fff 100%);
+      background:var(--gbt);
       border:1px solid #D2E3FC;border-left:3px solid var(--gb);
       border-radius:var(--r13);padding:var(--s21) var(--s34);display:block;overflow-x:auto;
       box-shadow:var(--e1)
@@ -320,14 +326,12 @@ function buildPreviewHTML(title, opts) {
     ? `<link rel="stylesheet" href="${TIKZJAX_BASE}/fonts.css">\n`
     : '';
   clone.querySelectorAll('.mermaid').forEach(node => {
-    const src = node.getAttribute('data-src') || node.dataset.src;
-    // Диаграмма с ошибкой: в файл идёт только карточка ошибки, Mermaid её не перерисовывает
-    const errWrap = node.closest('.mermaid-wrap');
-    if (errWrap && errWrap.querySelector('.mermaid-error')) {
-      node.textContent = '';
-      node.setAttribute('data-processed', 'true');
+    // Диаграмма с ошибкой: в экспорт идёт только сообщение об ошибке из превью
+    if (node.closest('.mermaid-wrap')?.querySelector('.mermaid-error')) {
+      node.remove();
       return;
     }
+    const src = node.getAttribute('data-src') || node.dataset.src;
     if (src) {
       // Исходник как текст (как в превью): «<» в подписях не должен превращаться в HTML-теги
       node.textContent = src;
@@ -373,7 +377,9 @@ if(typeof mermaid!=='undefined'){
         // id SVG у Mermaid — Date.now(): каждая диаграмма рисуется в свою миллисекунду
         while(Date.now()<=lastMs){await new Promise(function(r){setTimeout(r,1);});}
         lastMs=Date.now();
-        await mermaid.run({nodes:[node],suppressErrors:true});
+        // Синтаксис проверяем заранее: при ошибке mermaid.run рисует свою «бомбу»
+        await mermaid.parse(node.textContent);
+        await mermaid.run({nodes:[node]});
         node.querySelectorAll('svg').forEach(function(svg){
           _mmdFitViewBox(svg);
           var vb=svg.getAttribute('viewBox');
@@ -385,7 +391,13 @@ if(typeof mermaid!=='undefined'){
             if(!parseFloat(svg.getAttribute('width')||'0'))svg.setAttribute('width',vw);
           }
         });
-      }catch(e){}
+      }catch(e){
+        node.innerHTML='';
+        var errDiv=document.createElement('div');
+        errDiv.className='mermaid-error';
+        errDiv.textContent=${JSON.stringify(tr('mermaidSyntaxError')).replace(/</g, '\\u003c')}+(e&&e.message?'\\n\\n'+e.message:'');
+        node.parentNode.appendChild(errDiv);
+      }
     }
   })();
 }
@@ -896,7 +908,6 @@ let _pdfPagesSkipped = false;
 // повторного рендера без правок) не раскладывается заново
 let _pdfPagesLastHtml = null;
 let _pdfPagesLastCount = null;
-let _pdfPagesLastLayout = null;
 // Идёт экспорт в PDF: фоновый подсчёт страниц ждёт его окончания, чтобы не нагружать браузер вдвойне
 let _pdfExporting = false;
 // Строка состояния может быть скрыта (например, при печати) — пересчёт, когда чип снова виден
@@ -944,23 +955,23 @@ function _pdfLayoutCacheGet(html) {
   const h = _pdfLayoutHash(html);
   return _pdfLayoutCacheRead().find(e => e && e.h === h) || null;
 }
-function _pdfLayoutCachePut(html, count, lay) {
+function _pdfLayoutCachePut(html, count) {
   try {
     const h = _pdfLayoutHash(html);
     const list = _pdfLayoutCacheRead().filter(e => e && e.h !== h);
-    list.unshift({ h, count, breaks: lay ? Array.from(lay.breaks || []) : [] });
+    list.unshift({ h, count });
     localStorage.setItem(PDF_LAYOUT_CACHE_KEY, JSON.stringify(list.slice(0, PDF_LAYOUT_CACHE_MAX)));
   } catch (e) {}
 }
-function _pdfPagesApply(pc, html, n, lay) {
+function _pdfPagesApply(pc, html, n) {
   _pdfPagesLastHtml = html;
   _pdfPagesLastCount = n;
-  _pdfPagesLastLayout = lay;
   _pdfPagesDocId = _pdfPagesCurDoc();
   pc.textContent = Number(n).toLocaleString();
-  if (window.ZmdPages) ZmdPages.setLayout(lay || n);
 }
 function schedulePdfPageCount() {
+  // Всё, что меняет страницы PDF, меняет и печатный предпросмотр
+  schedulePrintPreview();
   const pc = document.getElementById('pc');
   if (!pc) return;
   _pdfPagesSeq++;
@@ -968,7 +979,6 @@ function schedulePdfPageCount() {
   if (!ed.value.trim()) {
     pc.textContent = '0';
     pc.parentElement.classList.remove('busy');
-    if (window.ZmdPages) ZmdPages.setLayout({ count: 0, breaks: [] });
     return;
   }
   // Документ только что открыт (перезагрузка, переключение): сначала кэш, иначе считаем сразу
@@ -980,7 +990,7 @@ function schedulePdfPageCount() {
     const html = buildPdfHTML(getDocTitle());
     const hit = _pdfLayoutCacheGet(html);
     if (hit) {
-      _pdfPagesApply(pc, html, hit.count, { count: hit.count, breaks: hit.breaks });
+      _pdfPagesApply(pc, html, hit.count);
       pc.parentElement.classList.remove('busy');
       return;
     }
@@ -991,8 +1001,8 @@ function schedulePdfPageCount() {
 async function runPdfPageCount() {
   const pc = document.getElementById('pc');
   if (!pc || !window.ZmdPdf || !window.ZmdPdf.countPages) return;
-  // Чип скрыт (узкий экран) и разметка страниц выключена — не тратим ресурсы; пересчёт при его появлении
-  if (!pc.getClientRects().length && !(window.ZmdPages && ZmdPages.wanted())) {
+  // Чип скрыт (узкий экран) — не тратим ресурсы; пересчёт при его появлении
+  if (!pc.getClientRects().length) {
     pc.parentElement.classList.remove('busy');
     _pdfPagesSkipped = true;
     return;
@@ -1006,27 +1016,18 @@ async function runPdfPageCount() {
   if (html === _pdfPagesLastHtml && _pdfPagesLastCount !== null) {
     pc.textContent = Number(_pdfPagesLastCount).toLocaleString();
     pc.parentElement.classList.remove('busy');
-    if (window.ZmdPages) ZmdPages.setLayout(_pdfPagesLastLayout || _pdfPagesLastCount);
     return;
   }
   _pdfPagesRunning = true;
   const seq = _pdfPagesSeq;
   try {
-    // Вместе с числом страниц — места их начала (для разметки страниц в редакторе и превью)
-    let n, lay = null;
-    if (window.ZmdPdf.layoutPages) {
-      lay = await window.ZmdPdf.layoutPages(html);
-      n = lay.count;
-    } else {
-      n = await window.ZmdPdf.countPages(html);
-    }
-    _pdfLayoutCachePut(html, n, lay);
+    const n = await window.ZmdPdf.countPages(html);
+    _pdfLayoutCachePut(html, n);
     if (seq === _pdfPagesSeq) {
-      _pdfPagesApply(pc, html, n, lay);
+      _pdfPagesApply(pc, html, n);
     } else {
       _pdfPagesLastHtml = html;
       _pdfPagesLastCount = n;
-      _pdfPagesLastLayout = lay;
     }
   } catch (e) {
     console.warn('PDF page count failed:', e);
@@ -1043,6 +1044,131 @@ async function runPdfPageCount() {
     }
   }
 }
+
+// ── Печатный предпросмотр в правой панели ──
+// Вместо обычного превью показываются листы A4 — те же страницы и разрывы, что и в экспортируемом
+// PDF (раскладку делает js/pdf-export.js тем же кодом, что и при экспорте). Обновляется после паузы
+// в наборе; новый iframe готовится скрыто и подменяет старый, сохраняя прокрутку
+const PRINT_PV_KEY = 'zmd-print-preview';
+const PRINT_PV_DELAY_MS = 900;
+let _printPv = false;
+try {
+  _printPv = localStorage.getItem(PRINT_PV_KEY) === '1';
+} catch (_) {}
+let _printPvTimer = null;
+let _printPvRunning = false;
+let _printPvDirty = false;
+let _printPvSeq = 0;
+let _printPvPages = 0;
+
+function togglePrintPreview(on) {
+  _printPv = on === undefined ? !_printPv : !!on;
+  try {
+    localStorage.setItem(PRINT_PV_KEY, _printPv ? '1' : '0');
+  } catch (_) {}
+  _applyPrintPreviewMode();
+  if (_printPv) schedulePrintPreview(0);
+}
+
+function _applyPrintPreviewMode() {
+  const box = document.getElementById('pvPrint');
+  const btn = document.getElementById('pvPrintBtn');
+  if (!box || !btn) return;
+  pv.classList.toggle('pv-behind-print', _printPv);
+  box.style.display = _printPv ? '' : 'none';
+  btn.classList.toggle('on', _printPv);
+  btn.setAttribute('aria-pressed', _printPv ? 'true' : 'false');
+  // Тот же переключатель в настройках
+  const tog = document.getElementById('printPreviewToggle');
+  if (tog) tog.setAttribute('aria-checked', _printPv ? 'true' : 'false');
+  if (!_printPv) {
+    // Выключили — освобождаем память (копии документа на каждой странице)
+    clearTimeout(_printPvTimer);
+    _printPvSeq++;
+    box.querySelectorAll('iframe').forEach(f => f.remove());
+    box.classList.remove('busy');
+    _printPvPages = 0;
+  }
+  _updatePrintPvLabel();
+}
+
+function _updatePrintPvLabel() {
+  const el = document.getElementById('pvPrintPages');
+  if (!el) return;
+  el.textContent =
+    _printPv && _printPvPages ? tr('printPreviewPages').replace('{n}', _printPvPages.toLocaleString()) : '';
+}
+
+function _showPrintPvMsg(key) {
+  const msg = document.getElementById('pvPrintMsg');
+  if (!msg) return;
+  msg.dataset.key = key || '';
+  msg.textContent = key ? tr(key) : '';
+  msg.classList.toggle('show', !!key);
+}
+
+function schedulePrintPreview(delay) {
+  if (!_printPv) return;
+  _printPvSeq++;
+  clearTimeout(_printPvTimer);
+  _printPvTimer = setTimeout(runPrintPreview, delay === undefined ? PRINT_PV_DELAY_MS : delay);
+}
+
+async function runPrintPreview() {
+  const box = document.getElementById('pvPrint');
+  if (!_printPv || !box) return;
+  if (_printPvRunning) {
+    _printPvDirty = true;
+    return;
+  }
+  if (!ed.value.trim()) {
+    box.querySelectorAll('iframe').forEach(f => f.remove());
+    _printPvPages = 0;
+    _updatePrintPvLabel();
+    _showPrintPvMsg('printPreviewEmpty');
+    return;
+  }
+  if (!window.ZmdPdf || !window.ZmdPdf.preview) {
+    _showPrintPvMsg('printPreviewFailed');
+    return;
+  }
+  _printPvRunning = true;
+  const seq = _printPvSeq;
+  box.classList.add('busy');
+  try {
+    const res = await window.ZmdPdf.preview(box, buildPdfHTML(getDocTitle()));
+    // Пока шла раскладка, режим выключили — результат не нужен
+    if (!_printPv) {
+      res.iframe.remove();
+      return;
+    }
+    const old = Array.from(box.querySelectorAll('iframe')).filter(f => f !== res.iframe);
+    let scrollY = 0;
+    try {
+      scrollY = old.length ? old[old.length - 1].contentWindow.scrollY : 0;
+    } catch (_) {}
+    res.iframe.style.visibility = '';
+    try {
+      res.iframe.contentWindow.scrollTo(0, scrollY);
+    } catch (_) {}
+    old.forEach(f => f.remove());
+    _printPvPages = res.pages;
+    _updatePrintPvLabel();
+    _showPrintPvMsg('');
+  } catch (e) {
+    console.warn('Print preview failed:', e);
+    if (seq === _printPvSeq) _showPrintPvMsg('printPreviewFailed');
+  } finally {
+    _printPvRunning = false;
+    box.classList.remove('busy');
+    if (_printPv && (_printPvDirty || seq !== _printPvSeq)) {
+      _printPvDirty = false;
+      schedulePrintPreview();
+    }
+  }
+}
+// Режим панели запоминается между запусками
+_applyPrintPreviewMode();
 
 // Создаёт PDF через jsPDF + html() (js/pdf-export.js) из того же HTML, что и печать,
 // и скачивает его под именем документа. Если экспорт невозможен (например, без сети при пустом кэше),
@@ -1711,10 +1837,33 @@ const LATEX_TOKEN = '\x02LTX';
 const LATEX_END = '\x03';
 let _latexStore = [];
 
+// Окружения формул, которые можно писать прямо в тексте (без $$): \begin{align} … \end{align} и т.п.
+const DISPLAY_ENVS = [
+  'equation',
+  'equation\\*',
+  'align',
+  'align\\*',
+  'gather',
+  'gather\\*',
+  'multline',
+  'multline\\*',
+  'eqnarray',
+  'eqnarray\\*',
+  'flalign',
+  'flalign\\*',
+  'alignat',
+  'alignat\\*',
+  'split'
+].join('|');
+const DISPLAY_ENV_RE = new RegExp(
+  `\\\\begin\\{(${DISPLAY_ENVS})\\}([\\s\\S]+?)\\\\end\\{\\1\\}`,
+  'g'
+);
+
 // Рендерит формулу через KaTeX (инлайн или блочный режим)
 function _katexRender(math, displayMode) {
   if (typeof katex === 'undefined')
-    return displayMode ? `<div>$$${math}$$</div>` : `<span>$${math}$</span>`;
+    return displayMode ? `<div>$$${_esc(math)}$$</div>` : `<span>$${_esc(math)}$</span>`;
   const el = document.createElement(displayMode ? 'div' : 'span');
   katex.render(math, el, { displayMode, throwOnError: false, output: 'html' });
   // Исходник формулы: из него DOCX получает уравнения Word, TXT — текст формулы
@@ -1726,22 +1875,42 @@ function _katexRender(math, displayMode) {
 function _protectLatex(v) {
   _latexStore = [];
   const push = (type, math) => {
+    // При выключенном HTML escapeHtmlTags уже заменил «<» и «>» в формуле — KaTeX нужны сами знаки
+    if (!appSettings.htmlRendering) math = math.replace(/&lt;/g, '<').replace(/&gt;/g, '>');
     _latexStore.push({ type, math });
     return LATEX_TOKEN + (_latexStore.length - 1) + LATEX_END;
   };
   v = v.replace(_diagramBlockRe('math'), (_, fence, lang, body) => push('block', _restoreCode(body).trim()));
   v = v.replace(/\$(\x02CODE\d+\x03)\$/g, (_, t) => push('inline', _restoreCode(t).replace(/^`+|`+$/g, '')));
+  // Формула не должна захватывать токены (код, рисунки и т.п.): такие совпадения оставляем как есть
+  const noTok = (full, fn) => (/[\x02\x03]/.test(full) ? full : fn());
+  v = v.replace(DISPLAY_ENV_RE, full => noTok(full, () => push('block', full)));
   v = v.replace(/\$\$([^\x02\x03]+?)\$\$/g, (_, math) => push('block', math));
+  v = v.replace(/\\\[([\s\S]+?)\\\]/g, (full, math) => noTok(full, () => push('block', math)));
+  v = v.replace(/\\\((.+?)\\\)/g, (full, math) => noTok(full, () => push('inline', math)));
   v = v.replace(/(?<![\\$])\$(?![\s$])([^$\n\x02\x03]*?[^\s$\\])\$(?![\d$])/g, (_, math) => push('inline', math));
   return v;
 }
 
 // Восстанавливает LaTeX-формулы и рендерит их через KaTeX после обработки Markdown
 function _restoreLatex(html) {
-  return html.replace(new RegExp(`\\x02LTX(\\d+)\\x03`, 'g'), (_, i) => {
-    const { type, math } = _latexStore[parseInt(i)];
-    return _katexRender(math, type === 'block');
-  });
+  const tokenRe = /\x02LTX(\d+)\x03/g;
+  return (
+    html
+      // Внутри тега (alt и title картинки, title ссылки) разметка формулы закрыла бы кавычки
+      // атрибута — там остаётся её исходник
+      .replace(/<[a-zA-Z](?:[^<>"']|"[^"]*"|'[^']*')*>/g, tag =>
+        tag.replace(tokenRe, (_, i) => {
+          const { type, math } = _latexStore[parseInt(i)];
+          const d = type === 'block' ? '$$' : '$';
+          return escapeAttr(d + math + d);
+        })
+      )
+      .replace(tokenRe, (_, i) => {
+        const { type, math } = _latexStore[parseInt(i)];
+        return _katexRender(math, type === 'block');
+      })
+  );
 }
 
 // Экранирование спецсимволов для встраивания кода Mermaid-диаграммы
@@ -1830,9 +1999,42 @@ const TIKZJAX_BASE = 'https://cdn.jsdelivr.net/npm/@drgrice1/tikzjax@1.0.0-beta2
 // Пакеты, файлы которых есть в сборке TikZJax (tikz и xcolor уже загружены в ядро)
 const TIKZ_SUPPORTED_PKGS = new Set([
   'amsbsy', 'amsfonts', 'amsgen', 'amsmath', 'amsopn', 'amssymb', 'amstext', 'array',
-  'etoolbox', 'hf-tikz', 'pgfplots', 'tikz-3dplot', 'tikz-cd', 'xparse'
+  'etoolbox', 'hf-tikz', 'pgfplots', 'tikz-3dplot', 'tikz-cd', 'xparse',
+  'circuitikz' // не из сборки: файлы берутся с TIKZ_EXTRA_BASE
 ]);
 const TIKZ_PRELOADED_PKGS = new Set(['tikz', 'pgf', 'xcolor']);
+// Пакеты шрифтов и кодировок (японский и т.п.): в браузере такой текст рисуется SVG-текстом
+// (_tikzMaskText), поэтому без них рисунок не меняется — не пишем их в «недоступные пакеты»
+const TIKZ_IGNORED_PKGS = new Set([
+  'luatexja', 'luatexja-fontspec', 'luatexja-preset', 'fontspec', 'xeCJK', 'CJKutf8', 'CJK',
+  'inputenc', 'fontenc', 'lmodern', 'otf', 'pxjahyper', 'bxcjkjatype'
+]);
+// Пакеты, которых нет в сборке TikZJax: их файлы воркер загружает отсюда (jsDelivr отдаёт GitHub с CORS)
+const TIKZ_EXTRA_BASE = 'https://cdn.jsdelivr.net/gh/circuitikz/circuitikz@1.8.7/tex/';
+const TIKZ_EXTRA_FILES = [
+  'circuitikz.sty', 'pgfcirc.defines.tex', 'pgfcircutils.tex', 'pgfcircpath.tex', 'pgfcircshapes.tex',
+  'pgfcircmonopoles.tex', 'pgfcircbipoles.tex', 'pgfcirctripoles.tex', 'pgfcircquadpoles.tex',
+  'pgfcircmultipoles.tex', 'pgfcirclabel.tex', 'pgfcircvoltage.tex', 'pgfcirccurrent.tex', 'pgfcircflow.tex',
+  'ctikzstyle-legacy.tex', 'ctikzstyle-romano.tex'
+];
+
+// Код воркера: run-tex.js из TikZJax, но запрос tex_files/<файл>.gz для файлов из TIKZ_EXTRA_FILES
+// берёт файл с TIKZ_EXTRA_BASE и сжимает его в gzip (воркер ждёт сжатые файлы; его запасной путь
+// для несжатых файлов сохраняет их строкой, и TeX потом не может их прочитать)
+function _tikzWorkerUrl() {
+  const src =
+    `const files = new Set(${JSON.stringify(TIKZ_EXTRA_FILES)});\n` +
+    `const base = ${JSON.stringify(TIKZ_EXTRA_BASE)};\n` +
+    `const origFetch = self.fetch.bind(self);\n` +
+    `self.fetch = async (u, ...a) => {\n` +
+    `  const m = String(u && u.url ? u.url : u).match(/\\/tex_files\\/([^/]+)\\.gz$/);\n` +
+    `  if (!m || !files.has(m[1])) return origFetch(u, ...a);\n` +
+    `  const r = await origFetch(base + m[1]);\n` +
+    `  return r.ok ? new Response(r.body.pipeThrough(new CompressionStream('gzip'))) : r;\n` +
+    `};\n` +
+    `importScripts(${JSON.stringify(TIKZJAX_BASE + '/run-tex.js')});\n`;
+  return URL.createObjectURL(new Blob([src], { type: 'text/javascript' }));
+}
 const TIKZ_TOKEN = '\x02TKZ';
 const TIKZ_END = '\x03';
 const TIKZ_DEBOUNCE = 600;
@@ -1845,33 +2047,173 @@ const _tikzLiveNodes = new Map();
 let _tikzTimer = null;
 let _tikzJaxPromise = null;
 
+// geometry в сборке TikZJax нет. Его опции переводим в \setlength для размеров бумаги и
+// текста, чтобы \textwidth и \linewidth в рисунках были такими же, как в настоящем документе
+const GEOMETRY_PAPERS = {
+  a0paper: ['841mm', '1189mm'], a1paper: ['594mm', '841mm'], a2paper: ['420mm', '594mm'],
+  a3paper: ['297mm', '420mm'], a4paper: ['210mm', '297mm'], a5paper: ['148mm', '210mm'],
+  a6paper: ['105mm', '148mm'], b4paper: ['250mm', '353mm'], b5paper: ['176mm', '250mm'],
+  b6paper: ['125mm', '176mm'], letterpaper: ['8.5in', '11in'], legalpaper: ['8.5in', '14in'],
+  executivepaper: ['7.25in', '10.5in']
+};
+// \geometry{…}, \newgeometry{…} (один уровень вложенных скобок: hmargin={1cm,2cm})
+const GEOMETRY_CMD_RE = /\\(?:geometry|newgeometry)\s*\{((?:[^{}]|\{[^{}]*\})*)\}/g;
+const GEOMETRY_OTHER_RE = /\\(?:restoregeometry|savegeometry\s*\{[^}]*\}|loadgeometry\s*\{[^}]*\})/g;
+
+function _tikzAddGeometry(opts, optStr) {
+  opts.geometry = opts.geometry ? `${opts.geometry},${optStr}` : optStr;
+}
+
+// Делит список опций по запятым верхнего уровня и снимает внешние скобки у значений
+function _geometrySplit(s) {
+  const out = [];
+  let depth = 0;
+  let cur = '';
+  for (const ch of s) {
+    if (ch === '{') depth++;
+    if (ch === '}') depth--;
+    if (ch === ',' && depth === 0) {
+      out.push(cur);
+      cur = '';
+    } else cur += ch;
+  }
+  out.push(cur);
+  return out.map(x => x.trim().replace(/^\{([\s\S]*)\}$/, '$1').trim()).filter(Boolean);
+}
+
+// Опции geometry → строки преамбулы TeX. Размеры считает сам TeX (\dimexpr), поэтому
+// годятся любые единицы и выражения вроде 0.1\paperwidth
+function _geometryTex(optStr) {
+  const v = {};
+  let landscape = false;
+  let paper = null;
+  for (const item of _geometrySplit(optStr)) {
+    const m = item.match(/^([A-Za-z][A-Za-z0-9]*)\s*(?:=\s*([\s\S]*))?$/);
+    if (!m) continue;
+    const key = m[1].toLowerCase();
+    const val = m[2] === undefined ? null : m[2].trim().replace(/^\{([\s\S]*)\}$/, '$1').trim();
+    const pair = () => {
+      const p = _geometrySplit(val || '');
+      return [p[0], p[1] ?? p[0]];
+    };
+    if (val === null) {
+      if (key === 'landscape') landscape = true;
+      else if (key === 'portrait') landscape = false;
+      else if (GEOMETRY_PAPERS[key] || GEOMETRY_PAPERS[key + 'paper']) paper = key.replace(/(paper)?$/, 'paper');
+      continue;
+    }
+    switch (key) {
+      case 'landscape': landscape = val !== 'false'; break;
+      case 'paper': case 'papername': paper = val.toLowerCase().replace(/(paper)?$/, 'paper'); break;
+      case 'paperwidth': v.pw = val; break;
+      case 'paperheight': v.ph = val; break;
+      case 'papersize': [v.pw, v.ph] = pair(); break;
+      case 'textwidth': case 'width': v.w = val; break;
+      case 'textheight': case 'height': v.h = val; break;
+      case 'text': case 'body': case 'total': [v.w, v.h] = pair(); break;
+      case 'left': case 'lmargin': case 'inner': v.l = val; break;
+      case 'right': case 'rmargin': case 'outer': v.r = val; break;
+      case 'top': case 'tmargin': v.t = val; break;
+      case 'bottom': case 'bmargin': v.b = val; break;
+      case 'hmargin': [v.l, v.r] = pair(); break;
+      case 'vmargin': [v.t, v.b] = pair(); break;
+      // margin=A — все четыре поля; margin={A,B} — A слева и сверху, B справа и снизу
+      case 'margin': [v.l, v.r] = pair(); [v.t, v.b] = pair(); break;
+      case 'hscale': v.hs = val; break;
+      case 'vscale': v.vs = val; break;
+      case 'scale': [v.hs, v.vs] = pair(); break;
+    }
+  }
+  let [pw, ph] = GEOMETRY_PAPERS[paper] || [];
+  if (v.pw) pw = v.pw;
+  if (v.ph) ph = v.ph;
+  if (landscape) [pw, ph] = [ph, pw];
+  // Ширина (высота) текста: явная → бумага минус оба поля → одно поле с двух сторон → scale (по умолчанию 0.7)
+  const size = (total, len, a, b, scale) => {
+    if (len) return len;
+    if (a && b) return `\\dimexpr${total}-(${a})-(${b})\\relax`;
+    if (a || b) return `\\dimexpr${total}-(${a || b})*2\\relax`;
+    return `${scale || '0.7'}${total}`;
+  };
+  const lines = [];
+  if (pw) lines.push(`\\setlength{\\paperwidth}{${pw}}`);
+  if (ph) lines.push(`\\setlength{\\paperheight}{${ph}}`);
+  lines.push(`\\setlength{\\textwidth}{${size('\\paperwidth', v.w, v.l, v.r, v.hs)}}`);
+  lines.push(`\\setlength{\\textheight}{${size('\\paperheight', v.h, v.t, v.b, v.vs)}}`);
+  lines.push('\\AtBeginDocument{\\setlength{\\linewidth}{\\textwidth}\\setlength{\\columnwidth}{\\textwidth}}');
+  return lines;
+}
+
 // Разбирает строки преамбулы (\usepackage, \usetikzlibrary и т.п.) в общий объект параметров
-function _tikzParsePreamble(text, opts) {
+function _tikzParsePreamble(text, opts, { cmds = true } = {}) {
   text.replace(/\\usetikzlibrary\s*\{([^}]*)\}/g, (_, list) => {
     list.split(',').map(s => s.trim()).filter(Boolean).forEach(l => opts.libs.add(l));
     return '';
   });
   text.replace(/\\usepackage\s*(?:\[([^\]]*)\])?\s*\{([^}]*)\}/g, (_, o, list) => {
     list.split(',').map(s => s.trim()).filter(Boolean).forEach(p => {
-      if (TIKZ_PRELOADED_PKGS.has(p)) return;
-      if (TIKZ_SUPPORTED_PKGS.has(p)) opts.pkgs[p] = o || '';
+      if (TIKZ_PRELOADED_PKGS.has(p) || TIKZ_IGNORED_PKGS.has(p)) return;
+      if (p === 'geometry') _tikzAddGeometry(opts, o || '');
+      else if (TIKZ_SUPPORTED_PKGS.has(p)) opts.pkgs[p] = o || '';
       else opts.unsupported.add(p);
     });
     return '';
   });
-  // Прочие команды преамбулы, которые влияют на рисунки
-  (text.match(/^[ \t]*\\(?:pgfplotsset|tikzset|definecolor|colorlet|usepgfplotslibrary|tdplotsetmaincoords|newcommand|renewcommand)\b.*$/gm) || [])
-    .forEach(line => opts.pre.push(line.trim()));
+  text.replace(GEOMETRY_CMD_RE, (_, o) => _tikzAddGeometry(opts, o));
+  // Прочие команды преамбулы, которые влияют на рисунки (стили, цвета, макросы, функции pgfmath).
+  // Команда может занимать несколько строк — берём строки, пока фигурные скобки не закроются
+  if (!cmds) return opts;
+  const lines = text.split('\n');
+  for (let i = 0; i < lines.length; i++) {
+    if (!TIKZ_PREAMBLE_CMD_RE.test(lines[i])) continue;
+    let stmt = lines[i];
+    let depth = _tikzBraceDepth(stmt);
+    while (depth > 0 && i + 1 < lines.length) {
+      stmt += '\n' + lines[++i];
+      depth = _tikzBraceDepth(stmt);
+    }
+    stmt = stmt.trim();
+    if (!opts.pre.includes(stmt)) opts.pre.push(stmt);
+  }
   return opts;
+}
+const TIKZ_PREAMBLE_CMD_RE = new RegExp(
+  '^[ \\t]*\\\\(?:' +
+    [
+      'pgfplotsset', 'tikzset', 'tikzstyle', 'definecolor', 'colorlet', 'usepgfplotslibrary',
+      'tdplotsetmaincoords', 'newcommand', 'renewcommand', 'providecommand', 'def', 'edef',
+      'gdef', 'xdef', 'let', 'pgfmathdeclarefunction', 'pgfmathsetmacro', 'pgfmathsetlengthmacro',
+      'pgfmathtruncatemacro', 'pgfkeys', 'pgfdeclarelayer', 'pgfsetlayers', 'newlength',
+      'setlength', 'newcounter', 'setcounter', 'DeclareMathOperator', 'NewDocumentCommand',
+      'pgfplotscreateplotcyclelist', 'ctikzset',
+      // \makeatletter … \makeatother вокруг определений с «@» (порядок строк сохраняется)
+      'makeatletter', 'makeatother',
+      // Объявления pgf: заливки, узоры, стрелки, фигуры, затухания
+      'pgfdeclareradialshading', 'pgfdeclarehorizontalshading', 'pgfdeclareverticalshading',
+      'pgfdeclarefunctionalshading', 'pgfdeclarepatternformonly', 'pgfdeclarepatterninherentlycolored',
+      'pgfdeclarearrow', 'pgfdeclareshape', 'pgfdeclaredecoration', 'tikzfading'
+    ].join('|') +
+    ')(?![A-Za-z])'
+);
+// Глубина незакрытых { } (экранированные \{ \} не считаем)
+function _tikzBraceDepth(s) {
+  let d = 0;
+  s.replace(/\\[{}]|[{}]/g, m => {
+    if (m === '{') d++;
+    else if (m === '}') d--;
+    return m;
+  });
+  return d;
 }
 
 // TeX в TikZJax не умеет японский/китайский и символы вроде ℃ (нет шрифтов и inputenc).
 // Такие куски заменяем прямоугольником той же ширины с «меткой» в цвете, а после
 // компиляции ставим на его место SVG-текст. Перед меткой — крошечный прямоугольник
 // в текущем цвете, чтобы узнать цвет текста.
+// Символы Latin-1 (× ° ² ± µ é …) тоже заменяем: без inputenc TeX в TikZJax на них зависает
 const TIKZ_TEXT_MACRO =
   '\\newcommand{\\zmdtext}[3]{\\rule{0.01pt}{0.01pt}\\textcolor[RGB]{3,#1,#2}{\\rule[-0.12em]{#3em}{1em}}}';
-const TIKZ_NON_TEX_RE = /[^\u0000-ÿ]+/g;
+const TIKZ_NON_TEX_RE = /[^\u0000-\u007f]+/g;
 const TIKZ_WIDE_RE =
   /[ᄀ-ᅟ℀-⅏⺀-꓏가-힣豈-﫿︰-﹏＀-｠￠-￦]/;
 const TIKZ_TEXT_FONT =
@@ -1931,8 +2273,36 @@ function _tikzApplyText(svg, texts) {
   });
 }
 
+// Библиотека TikZ и признак её использования в коде рисунка: подключаем автоматически
+const TIKZ_AUTO_LIBS = [
+  ['decorations.pathreplacing', /\bdecoration\s*=\s*\{?[^}\]]*\b(?:brace|ticks|border|waves|show path construction)\b/],
+  ['decorations.pathmorphing', /\bdecoration\s*=\s*\{?[^}\]]*\b(?:zigzag|saw|random steps|bent|snake|coil|bumps)\b/],
+  ['decorations.markings', /\bmark\s*=\s*(?:at position|between positions)\b/],
+  ['arrows.meta', /[-<>=,{[]\s*\{?\s*(?:Stealth|Latex|Triangle|Kite|Straight Barb|Hooks|Rays)\b/],
+  ['positioning', /\b(?:above|below|left|right)(?:\s+(?:left|right))?\s*=\s*[^,\]=]*?\bof\b/],
+  ['calc', /\(\s*\$/],
+  ['shapes.geometric', /\b(?:ellipse|diamond|trapezium|regular polygon|star|cylinder|isosceles triangle|semicircle|circular sector|dart)\b/],
+  ['shapes.misc', /\b(?:rounded rectangle|cross out|strike out|chamfered rectangle)\b/],
+  ['shapes.multipart', /\b(?:rectangle split|circle split)\b/],
+  ['shapes.arrows', /\b(?:single arrow|double arrow)\b/],
+  ['shapes.callouts', /\b(?:rectangle|ellipse|cloud) callout\b/],
+  ['shapes.symbols', /\b(?:cloud|starburst|signal|tape|magnifying glass)\b\s*[,\]]/],
+  ['patterns', /\bpattern\s*=/],
+  ['fit', /\bfit\s*=/],
+  ['backgrounds', /\bon background layer\b|\bshow background\w*/],
+  ['intersections', /\bname (?:path|intersections)\b/],
+  ['matrix', /\bmatrix of (?:math )?nodes\b/],
+  ['shadows', /\b(?:drop|circular|copy) shadow\b/],
+  ['through', /\bcircle through\b/],
+  ['angles', /\{\s*(?:right\s+)?angle\s*=/],
+  ['quotes', /\bpic\s*\[[^\]]*"/],
+  ['3d', /\bcanvas is\b/],
+  ['fadings', /\bpath fading\b/],
+  ['mindmap', /\bmindmap\b/]
+];
+
 function _tikzEmptyOpts() {
-  return { libs: new Set(), pkgs: {}, pre: [], unsupported: new Set() };
+  return { libs: new Set(), pkgs: {}, pre: [], unsupported: new Set(), geometry: null };
 }
 
 // Регистрирует один рисунок и возвращает токен-заглушку для Markdown
@@ -1942,20 +2312,40 @@ function _tikzPush(code, docOpts) {
   Object.assign(opts.pkgs, docOpts.pkgs);
   opts.pre.push(...docOpts.pre);
   docOpts.unsupported.forEach(p => opts.unsupported.add(p));
+  opts.geometry = docOpts.geometry;
 
   let body = code.trim();
+  // Блок — целый LaTeX-документ (\documentclass … \begin{document} … \end{document}): его преамбулу
+  // разбираем как у документа, а рисуем только содержимое document (TikZJax сам оборачивает его в документ)
+  const docBegin = body.search(/\\begin\s*\{document\}/);
+  if (docBegin >= 0) {
+    _tikzParsePreamble(body.slice(0, docBegin).replace(/(?<!\\)%[^\n]*/g, ''), opts);
+    body = body
+      .slice(docBegin)
+      .replace(/^\\begin\s*\{document\}/, '')
+      .replace(/\\end\s*\{document\}[\s\S]*$/, '')
+      .trim();
+  }
   // Всё, что стоит до первого \begin{...}, — это преамбула самого блока
   const firstEnv = body.search(/\\begin\s*\{/);
   if (firstEnv > 0) {
     const head = body.slice(0, firstEnv);
-    _tikzParsePreamble(head, opts);
+    // Остальные строки блока идут в преамбулу целиком (одним куском: многострочные \tikzset{…}
+    // не разрываются и не теряют повторяющиеся строки вроде «}»)
+    _tikzParsePreamble(head, opts, { cmds: false });
     const rest = head
       .replace(/\\usetikzlibrary\s*\{[^}]*\}/g, '')
-      .replace(/\\usepackage\s*(?:\[[^\]]*\])?\s*\{[^}]*\}/g, '');
-    const pre = rest.split('\n').map(l => l.trim()).filter(l => l && !opts.pre.includes(l));
-    opts.pre.push(...pre);
+      .replace(/\\usepackage\s*(?:\[[^\]]*\])?\s*\{[^}]*\}/g, '')
+      .replace(GEOMETRY_CMD_RE, '')
+      .replace(GEOMETRY_OTHER_RE, '')
+      .split('\n')
+      .map(l => l.trim())
+      .filter(Boolean)
+      .join('\n');
+    if (rest && !opts.pre.includes(rest)) opts.pre.push(rest);
     body = body.slice(firstEnv);
   }
+  if (opts.geometry !== null) opts.pre.unshift(..._geometryTex(opts.geometry));
   // Голые команды без окружения оборачиваем в tikzpicture
   if (!/\\begin\s*\{/.test(body)) body = `\\begin{tikzpicture}\n${body}\n\\end{tikzpicture}`;
   // Пакеты, без которых окружение не скомпилируется
@@ -1963,6 +2353,12 @@ function _tikzPush(code, docOpts) {
   if (/\\begin\s*\{(?:axis|semilogxaxis|semilogyaxis|loglogaxis|polaraxis)\}|\\addplot/.test(body))
     opts.pkgs.pgfplots ??= '';
   if (/\\tdplot/.test(body)) opts.pkgs['tikz-3dplot'] ??= '';
+  if (/\\begin\s*\{circuitikz\}/.test(body)) opts.pkgs.circuitikz ??= '';
+  // Библиотеки, которые часто забывают подключить (decoration={brace} без decorations.pathreplacing и т.п.)
+  const usedIn = body + '\n' + opts.pre.join('\n');
+  TIKZ_AUTO_LIBS.forEach(([lib, re]) => {
+    if (re.test(usedIn)) opts.libs.add(lib);
+  });
 
   const texts = [];
   body = _tikzMaskText(body, texts);
@@ -1980,9 +2376,91 @@ function _tikzPush(code, docOpts) {
   return `\n\n${TIKZ_TOKEN}${_tikzStore.length - 1}${TIKZ_END}\n\n`;
 }
 
+// Блок с несколькими LaTeX-документами подряд (\documentclass … \end{document} ×N) делим на
+// отдельные документы: иначе _tikzPush рисует только первый, а всё после \end{document} отбрасывает
+function _tikzSplitDocs(code) {
+  if ((code.match(/\\begin\s*\{document\}/g) || []).length < 2) return [code];
+  const docs = [];
+  let rest = code;
+  let m;
+  while ((m = /\\end\s*\{document\}/.exec(rest))) {
+    docs.push(rest.slice(0, m.index + m[0].length));
+    rest = rest.slice(m.index + m[0].length);
+  }
+  // Хвост без \begin{document} (комментарии, пустые строки) и раньше не рисовался
+  if (/\\begin\s*\{document\}/.test(rest)) docs.push(rest);
+  return docs;
+}
+
+// Окружения вёрстки, на которых TeX в TikZJax не компилируется (center, \section и т.п.).
+// Рисунку они не нужны: выравнивание по центру делает сам предпросмотр
+const TIKZ_LAYOUT_RE = new RegExp(
+  '\\\\(?:begin|end)\\s*\\{(?:center|flushleft|flushright)\\}' +
+    '|\\\\(?:centering|noindent|newpage|clearpage|pagebreak|bigskip|medskip|smallskip|vfill)(?![A-Za-z])',
+  'g'
+);
+const TIKZ_HEADING_RE = /\\(?:section|subsection|subsubsection|paragraph)\*?\s*(?:\[[^\]]*\])?\s*\{/g;
+
+// Заголовок LaTeX → строка Markdown (жирный текст)
+function _tikzHeadingMd(tex) {
+  const text = tex
+    .replace(/\\\\/g, ' ')
+    .replace(/---?/g, m => (m.length === 3 ? '—' : '–'))
+    .replace(/~/g, ' ')
+    .replace(/\\[A-Za-z]+\*?\s*/g, '')
+    .replace(/[{}]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return text ? `\n\n**${text.replace(/([\\*_[\]<>#`])/g, '\\$1')}**\n\n` : '';
+}
+
+// Тело LaTeX-документа: убирает окружения вёрстки и делит его по заголовкам (\section*{…}).
+// Каждый кусок с рисунком компилируется отдельно (с той же преамбулой), заголовки идут в Markdown
+function _tikzSplitBody(doc) {
+  const begin = /\\begin\s*\{document\}/.exec(doc);
+  if (!begin) return [{ code: doc }];
+  const pre = doc.slice(0, begin.index);
+  const body = doc
+    .slice(begin.index + begin[0].length)
+    .replace(/\\end\s*\{document\}[\s\S]*$/, '')
+    .replace(TIKZ_LAYOUT_RE, '');
+  const parts = [];
+  const pushCode = s => {
+    if (/\\begin\s*\{|\\(?:draw|node|fill|path)\b/.test(s.replace(/(?<!\\)%[^\n]*/g, '')))
+      parts.push({ code: `${pre}\\begin{document}\n${s.trim()}\n\\end{document}` });
+  };
+  let last = 0;
+  let m;
+  TIKZ_HEADING_RE.lastIndex = 0;
+  while ((m = TIKZ_HEADING_RE.exec(body))) {
+    // Заголовок закомментирован — пропускаем
+    const lineStart = body.lastIndexOf('\n', m.index) + 1;
+    if (/(?<!\\)%/.test(body.slice(lineStart, m.index))) continue;
+    // Текст заголовка до парной закрывающей скобки
+    let depth = 1;
+    let i = m.index + m[0].length;
+    for (; i < body.length && depth; i++) {
+      if (body[i] === '\\') i++;
+      else if (body[i] === '{') depth++;
+      else if (body[i] === '}') depth--;
+    }
+    pushCode(body.slice(last, m.index));
+    parts.push({ md: _tikzHeadingMd(body.slice(m.index + m[0].length, i - 1)) });
+    last = i;
+    TIKZ_HEADING_RE.lastIndex = i;
+  }
+  pushCode(body.slice(last));
+  return parts.length ? parts : [{ code: doc }];
+}
+
 function _protectTikz(v) {
   const blockRe = _diagramBlockRe('tikz');
-  return v.replace(blockRe, (_, fence, lang, code) => _tikzPush(_restoreCode(code), _tikzEmptyOpts()));
+  return v.replace(blockRe, (_, fence, lang, code) =>
+    _tikzSplitDocs(_restoreCode(code))
+      .flatMap(_tikzSplitBody)
+      .map(p => (p.md !== undefined ? p.md : _tikzPush(p.code, _tikzEmptyOpts())))
+      .join('')
+  );
 }
 
 // Заменяет токены на контейнеры рисунков (сам SVG вставляет _mountTikz)
@@ -2032,10 +2510,25 @@ function _ensureTikzJax() {
     link.rel = 'stylesheet';
     link.href = TIKZJAX_BASE + '/fonts.css';
     document.head.appendChild(link);
+    // Воркер TikZJax создаётся при выполнении tikzjax.js: на это время подменяем Worker,
+    // чтобы в воркере файлы пакетов, которых нет в сборке, брались с TIKZ_EXTRA_BASE
+    const OrigWorker = window.Worker;
+    window.Worker = class extends OrigWorker {
+      constructor(url, opts) {
+        super(_tikzWorkerUrl(), opts);
+      }
+    };
+    const restore = () => {
+      window.Worker = OrigWorker;
+    };
     const s = document.createElement('script');
     s.src = TIKZJAX_BASE + '/tikzjax.js';
-    s.onload = () => resolve();
+    s.onload = () => {
+      restore();
+      resolve();
+    };
     s.onerror = () => {
+      restore();
       _tikzJaxPromise = null; // при следующей отрисовке попробуем снова
       s.remove();
       reject(new Error('TikZJax load failed'));
@@ -2112,6 +2605,9 @@ document.addEventListener('tikzjax-load-finished', e => {
   _tikzApplyText(svg, JSON.parse(key)[4]);
   _tikzCachePut(key, { svg: svg.outerHTML });
   _tikzLiveNodes.delete(key);
+  // Готовый рисунок меняет высоту и может сдвинуть страницы: пересчитываем их
+  // (заодно обновляется печатный предпросмотр)
+  schedulePdfPageCount();
 });
 new MutationObserver(records => {
   for (const r of records) {
@@ -2123,6 +2619,7 @@ new MutationObserver(records => {
       _tikzCachePut(key, { error: 'compile' });
       _tikzLiveNodes.delete(key);
       _tikzShowError(wrap, _tikzStore[wrap.dataset.tikzIdx], 'compile');
+      schedulePdfPageCount();
     }
   }
 }).observe(mo, { childList: true, subtree: true });
@@ -2130,6 +2627,34 @@ new MutationObserver(records => {
 // Обрабатывает пользовательские атрибуты изображений {width=...height=...}
 function _figureLabel(n, alt) {
   return alt ? `${n}. ${alt}` : `${n}.`;
+}
+
+// Знаки, которые в значении атрибута или в коде подписи заменяются числовыми ссылками. Кавычки и
+// «<>» не дают выйти из атрибута; «$», «\», «`», «{}» и «|» — чтобы следующие шаги (формулы,
+// :::table) не нашли их внутри тега и не вставили туда разметку
+function _entityEscape(s) {
+  return s.replace(/["<>$\\`{}|]/g, c => '&#' + c.charCodeAt(0) + ';');
+}
+
+// Значение атрибута из текста документа. Код сначала возвращается на место: иначе после проверки
+// _restoreCode вставил бы в тег его кавычки как есть. Токены остальных шагов в атрибуте не нужны
+function _imageAttrValue(s) {
+  return _entityEscape(
+    _restoreCode(s)
+      .replace(/\x02[^\x03]*\x03/g, '')
+      .replace(/\s*\n\s*/g, ' ')
+  );
+}
+
+// Подпись под картинкой: формулы $…$ в ней рисуются как раньше, инлайн-код — элементом <code>
+function _imageCaption(text) {
+  return text
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(CODE_TOKEN_RE, (_, i) => {
+      const code = (_codeStore[+i] ?? '').replace(/^`+ ?| ?`+$/g, '');
+      return '<code>' + _entityEscape(code.replace(/&/g, '&amp;')) + '</code>';
+    });
 }
 
 function _processImageAttrs(v) {
@@ -2150,10 +2675,13 @@ function _processImageAttrs(v) {
       });
     if (hasWidth) styleProps.push('max-width:none');
     const styleAttr = styleProps.length ? ` style="${styleProps.join(';')}"` : '';
-    const safeAlt = alt.replace(/"/g, '&quot;');
     figN++;
-    const caption = _figureLabel(figN, alt).replace(/</g, '&lt;').replace(/>/g, '&gt;');
-    return `<figure class="md-figure"><img src="${src}" alt="${safeAlt}"${styleAttr}><figcaption>${caption}</figcaption></figure>`;
+    const caption = _imageCaption(_figureLabel(figN, alt));
+    // «адрес "заголовок"» — заголовок идёт в отдельный атрибут
+    const titled = /^\s*(\S[\s\S]*?)\s+(?:"([^"]*)"|'([^']*)')\s*$/.exec(src);
+    const url = (titled ? titled[1] : src).trim();
+    const titleAttr = titled ? ` title="${_imageAttrValue(titled[2] ?? titled[3])}"` : '';
+    return `<figure class="md-figure"><img src="${_imageAttrValue(url)}" alt="${_imageAttrValue(alt)}"${titleAttr}${styleAttr}><figcaption>${caption}</figcaption></figure>`;
   });
 }
 
@@ -2243,7 +2771,6 @@ function render(v) {
   cc.textContent = raw.length.toLocaleString();
   wc.textContent = (raw.trim() ? raw.trim().split(/\s+/).length : 0).toLocaleString();
   lc.textContent = raw.split('\n').length.toLocaleString();
-  if (window.ZmdPages) ZmdPages.invalidate();
   schedulePdfPageCount();
 }
 
@@ -2586,14 +3113,12 @@ const LANGS = {
     words: 'words',
     lines: 'lines',
     pdfPages: 'pages',
-    pageN: 'Page {n}',
     pageBreak: 'Page break',
-    pageIndTitle: 'Current page / pages in the PDF',
     ttPageBreak: 'Page break (\\newpage)',
     settingsPagesTitle: 'Pages',
-    settingsPageViewLabel: 'Show pages',
-    settingsPageViewDesc:
-      'Mark where each PDF page begins in the editor and the preview, and show the current page. Downloaded HTML and the preview in a new window have no pages.',
+    settingsPrintPreviewLabel: 'Print view',
+    settingsPrintPreviewDesc:
+      'Show the preview pane as A4 pages, the same as in the exported PDF. This is the same switch as the Print view button above the preview.',
     editorLabel: 'Editor',
     previewLabel: 'Preview',
     tabEdit: 'Edit',
@@ -2634,6 +3159,11 @@ const LANGS = {
     aiKeyWarning: 'Please enter your {backend} API key and press "Save".',
     aiThinking: 'Thinking…',
     pvPopBtnTitle: 'Open in new window',
+    printPreview: 'Print view',
+    printPreviewTitle: 'Show pages as in the exported PDF (print preview)',
+    printPreviewPages: '{n} pages',
+    printPreviewEmpty: 'The document is empty',
+    printPreviewFailed: 'Could not build the print preview (an internet connection is needed the first time)',
     ttTikz: 'TikZ figure (```tikz ... ```)',
     tikzLoadError: 'TikZ: could not load the TeX engine (an internet connection is needed the first time).',
     tikzCompileError: 'TikZ: compilation failed. Check the code for errors.',
@@ -3238,11 +3768,15 @@ function applyLang(code) {
   }
   // Составные сообщения превью (TikZ) и индикатор загрузки, если он сейчас показан
   _refreshTikzErrors();
+  // Подписи печатного предпросмотра (число страниц, сообщение)
+  _updatePrintPvLabel();
+  const ppMsg = document.getElementById('pvPrintMsg');
+  if (ppMsg && ppMsg.dataset.key) ppMsg.textContent = tr(ppMsg.dataset.key);
   try {
     if (_busyStack.length) _renderBusy();
   } catch (_) {}
-  // Подписи разметки страниц
-  if (window.ZmdPages) ZmdPages.refresh();
+  // Подписи блоков \newpage
+  mo.querySelectorAll('.zmd-pagebreak').forEach(n => (n.dataset.label = tr('pageBreak')));
   // Язык документа (lang) влияет на подбор шрифтов — пересчитываем страницы PDF
   schedulePdfPageCount();
 }
@@ -4352,9 +4886,6 @@ function applySettings() {
   if (dotTog) dotTog.setAttribute('aria-checked', appSettings.aiDot ? 'true' : 'false');
   const saveTog = document.getElementById('autoSaveToggle');
   if (saveTog) saveTog.setAttribute('aria-checked', appSettings.autoSave ? 'true' : 'false');
-  const pageTog = document.getElementById('pageViewToggle');
-  if (pageTog) pageTog.setAttribute('aria-checked', appSettings.pageView ? 'true' : 'false');
-  if (window.ZmdPages) ZmdPages.refresh();
   updateSettingsPreview();
   if (ed.value) _render(ed.value);
 }
@@ -4394,15 +4925,6 @@ function toggleAutoSave() {
   scheduleAutosave();
 }
 
-// Включает/выключает разметку страниц PDF в редакторе и превью
-function togglePageView() {
-  appSettings.pageView = !appSettings.pageView;
-  applySettings();
-  saveSettings();
-  // Раскладка страниц могла не считаться (чип числа страниц скрыт на узком экране)
-  if (appSettings.pageView) schedulePdfPageCount();
-}
-
 // Сохраняет настройки приложения в IndexedDB; другие окна применяют их сразу
 async function saveSettings() {
   try {
@@ -4433,7 +4955,7 @@ function toggleSettings() {
     document.getElementById('settingsBtn').style.color = 'var(--gb)';
     updateSettingsPreview();
     const t = LANGS[currentLang] || LANGS['en'];
-    ['settingsHtmlDesc', 'settingsAiDotDesc', 'settingsAutoSaveDesc', 'settingsPageViewDesc'].forEach(key => {
+    ['settingsHtmlDesc', 'settingsAiDotDesc', 'settingsAutoSaveDesc', 'settingsPrintPreviewDesc'].forEach(key => {
       const el = document.querySelector(`#settingsModal [data-i18n="${key}"]`);
       if (el && t[key]) el.textContent = t[key];
     });
@@ -6729,7 +7251,6 @@ async function sendAi() {
       try {
         _invalidateScrollMap();
         render(ed.value);
-        if (window.ZmdPages) ZmdPages.refresh();
       } catch (e) {}
     });
   }

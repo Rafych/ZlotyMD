@@ -559,14 +559,11 @@
   }
 
   // ---------- Страницы — как в PDF и в редакторе ----------
-  // Места разрывов берутся из раскладки PDF (та же, что у числа страниц и разметки страниц);
+  // Места разрывов берутся из раскладки PDF (та же, что у числа страниц);
   // в DOCX они становятся явными разрывами страниц
   async function pdfBreaks(title) {
     try {
       const html = buildPdfHTML(title);
-      if (typeof _pdfPagesLastHtml !== 'undefined' && html === _pdfPagesLastHtml && _pdfPagesLastLayout) {
-        return Array.from(_pdfPagesLastLayout.breaks || []);
-      }
       if (!window.ZmdPdf || !window.ZmdPdf.layoutPages) return [];
       const lay = await window.ZmdPdf.layoutPages(html);
       return Array.from((lay && lay.breaks) || []);
@@ -576,7 +573,7 @@
     }
   }
 
-  // Описание разрыва ({ path, text }) → место в копии превью (как в js/pages.js)
+  // Описание разрыва ({ path, text }) → место в копии превью
   const PB_SKIP_SEL = '[data-zpdf-thead-repeat],[data-zpdf-spacer],.cpbtn,script,style';
   const pbSkip = n => n.nodeType === 1 && n.matches(PB_SKIP_SEL);
   function resolveBreak(root, d) {

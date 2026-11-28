@@ -31,6 +31,7 @@ The components below are not part of this repository. The browser loads them fro
 | [Foxit fonts](https://pdfium.googlesource.com/pdfium/) (PDF.js standard fonts) | — | BSD-3-Clause | jsDelivr (with PDF.js), only when opening a PDF file |
 | [highlight.js](https://github.com/highlightjs/highlight.js) | 11.11.1 | BSD-3-Clause | cdnjs (extra languages are loaded only when a code block uses them) |
 | [Twemoji graphics](https://github.com/jdecked/twemoji) | 17.0.3 | CC-BY-4.0 | jsDelivr |
+| [circuitikz](https://github.com/circuitikz/circuitikz) | 1.8.7 | LPPL-1.3c / GPL-3.0 | jsDelivr, only when a TikZ figure uses circuitikz |
 | [TikZJax](https://github.com/drgrice1/tikzjax) (`@drgrice1/tikzjax`) | 1.0.0-beta24 | GPL-3.0-or-later | jsDelivr, only when a document contains TikZ |
 | [docx](https://github.com/dolanmiu/docx) (with `docx/math` and `docx/html`) | 9.15.4 | MIT | jsDelivr, only when exporting to DOCX |
 | [Expo Google Fonts](https://github.com/expo/google-fonts) (`@expo-google-fonts`) | — | MIT | jsDelivr, only when exporting to PDF |

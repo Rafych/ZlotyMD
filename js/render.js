@@ -109,8 +109,10 @@ function _rdFootnoteSection() {
   if (!_rdFn) return '';
   const items = _rdFn.order
     .map(id => {
-      let body = _restoreCode(_rdFn.defs.get(id));
+      let body = _rdFn.defs.get(id);
+      // Экранируем, пока код ещё в токенах: иначе «<» внутри кода показались бы как &lt;
       if (!appSettings.htmlRendering) body = escapeHtmlTags(body);
+      body = _restoreCode(body);
       const html = _restoreLatex(marked.parseInline(_protectLatex(body)));
       const total = _rdFn.counts[id] || 1;
       let backs = '';

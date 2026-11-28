@@ -3112,7 +3112,7 @@
     }
   }
 
-  // ---------- Где начинается каждая страница (для разметки страниц в редакторе и превью) ----------
+  // ---------- Где начинается каждая страница (для разрывов страниц в DOCX) ----------
   // Описание места разрыва не зависит от раскладки: путь по элементам от корня документа (#mo)
   // и смещение в тексте. Основное окно находит то же место в своём превью (у него та же структура).
   // Служебные узлы, которых нет в превью (или которых нет здесь), в путь не входят
@@ -3217,5 +3217,122 @@
     setTimeout(() => URL.revokeObjectURL(url), 60000);
   }
 
-  global.ZmdPdf = { save, renderHere, countPages, countHere, layoutPages, layoutHere };
+  // ---------- Печатный предпросмотр ----------
+  // Те же страницы, что и в PDF: документ раскладывается и делится на страницы тем же кодом (paginate),
+  // после чего каждая страница показывается листом A4 — копией документа, сдвинутой на высоту
+  // страницы и обрезанной по видимой области страницы (как pageClip при экспорте)
+  const SHEET = {
+    w: PAGE.wPt / PAGE.k,
+    h: PAGE.hPt / PAGE.k,
+    m: PAGE.marginPt / PAGE.k,
+    pad: 16,
+    gap: 16
+  };
+  const SHEETS_CSS = `
+    html.zpdf-sheets-on,html.zpdf-sheets-on body{background:#e8eaed!important}
+    html.zpdf-sheets-on body{width:auto!important;overflow-x:hidden}
+    html.zpdf-sheets-on body>:not(.zpdf-sheets){display:none!important}
+    .zpdf-sheets{width:${SHEET.w}px;margin:0 auto;padding:${SHEET.pad}px 0}
+    .zpdf-sheet{position:relative;width:${SHEET.w}px;height:${SHEET.h}px;background:#fff;overflow:hidden;
+      box-shadow:0 1px 3px rgba(60,64,67,.3),0 4px 8px 3px rgba(60,64,67,.15)}
+    .zpdf-clip{position:absolute;left:${SHEET.m}px;top:${SHEET.m}px;width:${PAGE.clipW}px;height:${PAGE.clipH}px;overflow:hidden}
+    .zpdf-page{position:absolute;left:0;width:${PAGE.contentW}px;margin:0;padding:0}
+    .zpdf-no{height:${SHEET.gap + 12}px;line-height:${SHEET.gap + 12}px;text-align:center;
+      font:11px/1 'Google Sans',sans-serif;color:#5f6368;padding-top:6px}
+    .zpdf-sheets>.zpdf-no:last-child{height:auto;padding-top:8px}
+  `;
+
+  // Выполняется внутри iframe предпросмотра: делит документ на страницы и строит листы
+  async function previewHere() {
+    const win = window, doc = document;
+    await waitReady(win, doc);
+    const root = doc.getElementById('mo') || doc.body.firstElementChild;
+    let pages = 1;
+    let top0 = 0;
+    if (root && root.getBoundingClientRect().height > 0) {
+      materializePseudo(win, root);
+      await nextFrame(win);
+      pages = Math.max(1, await paginate(win, doc, root));
+      await nextFrame(win);
+      // Начало документа (с внешним полем корня): страница i — это полоса [i·H, (i+1)·H) от верха тела
+      top0 = root.getBoundingClientRect().top + win.scrollY - (parseFloat(win.getComputedStyle(root).marginTop) || 0);
+    }
+    const canvases = root ? Array.from(root.querySelectorAll('canvas')) : [];
+    const box = doc.createElement('div');
+    box.className = 'zpdf-sheets';
+    for (let i = 0; i < pages; i++) {
+      const sheet = doc.createElement('div');
+      sheet.className = 'zpdf-sheet';
+      const clip = doc.createElement('div');
+      clip.className = 'zpdf-clip';
+      if (root) {
+        const page = doc.createElement('div');
+        page.className = 'zpdf-page';
+        page.style.top = (top0 - i * PAGE.contentH) + 'px';
+        const copy = root.cloneNode(true);
+        // Холсты копируются без содержимого — переносим картинку
+        copy.querySelectorAll('canvas').forEach((c, k) => {
+          try { c.getContext('2d').drawImage(canvases[k], 0, 0); } catch (e) { /* WebGL и т.п. */ }
+        });
+        page.appendChild(copy);
+        clip.appendChild(page);
+      }
+      sheet.appendChild(clip);
+      box.appendChild(sheet);
+      const no = doc.createElement('div');
+      no.className = 'zpdf-no';
+      no.textContent = (i + 1) + ' / ' + pages;
+      box.appendChild(no);
+    }
+    // Ссылки: внешние — в новой вкладке (иначе ушёл бы сам предпросмотр), якоря — к первой копии цели
+    box.addEventListener('click', e => {
+      const a = e.target.closest && e.target.closest('a[href]');
+      if (!a) return;
+      const href = a.getAttribute('href') || '';
+      e.preventDefault();
+      if (href.startsWith('#')) {
+        let t = null;
+        try { t = href.length > 1 ? box.querySelector('#' + win.CSS.escape(decodeURIComponent(href.slice(1)))) : null; } catch (err) { /* неверный якорь */ }
+        if (t) t.scrollIntoView({ block: 'start' });
+        return;
+      }
+      if (/^(https?:|mailto:)/i.test(href)) win.open(href, '_blank', 'noopener');
+    });
+    doc.body.appendChild(box);
+    doc.documentElement.classList.add('zpdf-sheets-on');
+    if (root) root.remove();
+    // Лист A4 шире узкой панели — уменьшаем листы до ширины окна
+    const fit = () => {
+      const avail = doc.documentElement.clientWidth - 2 * SHEET.pad;
+      box.style.zoom = String(Math.min(1, Math.max(0.2, avail / SHEET.w)));
+    };
+    fit();
+    win.addEventListener('resize', fit);
+    return pages;
+  }
+
+  // Вызывается из основного окна: создаёт в container видимый (пока скрытый) iframe с листами
+  // страниц. Возвращает { iframe, pages }; показать iframe и убрать старый — забота вызывающего
+  async function preview(container, html) {
+    if (!SELF_SRC) throw new Error('pdf-export.js: script URL is unknown');
+    const iframe = document.createElement('iframe');
+    iframe.className = 'zpdf-preview-frame';
+    iframe.setAttribute('title', 'Print preview');
+    iframe.style.cssText = 'position:absolute;left:0;top:0;width:100%;height:100%;border:0;visibility:hidden';
+    const withCss = html.replace('</head>', '<style id="zpdf-frame-css">' + FRAME_CSS + SHEETS_CSS + '</style></head>');
+    const loaded = new Promise(r => { iframe.onload = r; });
+    iframe.srcdoc = withCss;
+    container.appendChild(iframe);
+    try {
+      await loaded;
+      await loadScript(iframe.contentDocument, SELF_SRC);
+      const pages = await iframe.contentWindow.ZmdPdf.previewHere();
+      return { iframe, pages };
+    } catch (e) {
+      iframe.remove();
+      throw e;
+    }
+  }
+
+  global.ZmdPdf = { save, renderHere, countPages, countHere, layoutPages, layoutHere, preview, previewHere };
 })(window);

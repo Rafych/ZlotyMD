@@ -14,7 +14,6 @@ const LOCAL_ASSETS = [
   'js/render.js',
   'js/ai-prompt.js',
   'js/app.js',
-  'js/pages.js',
   'js/export-formats.js',
   'js/import-formats.js',
   'js/encoding.js',
@@ -99,7 +98,7 @@ const CACHEABLE_HOSTS = [
   'cdnjs.cloudflare.com',
   'fonts.googleapis.com',
   'fonts.gstatic.com',
-  'cdn.jsdelivr.net' // TikZJax (~6 МБ) — кэшируется при первом использовании, не при установке
+  'cdn.jsdelivr.net' // TikZJax (~6 МБ) и circuitikz (~1,2 МБ) — кэшируются при первом использовании, не при установке
 ];
 
 async function putSafe(cache, url, response) {
